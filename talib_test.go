@@ -114,10 +114,9 @@ print(' '.join([str(p) for p in result]).replace('nan','0.0'))`,
 
 // Ensure that python and talib are installed and in the PATH
 func TestMain(m *testing.M) {
-	pyout, _ := exec.Command("python", "-c", "import talib; print('success')").Output()
-	if string(pyout[0:7]) != "success" {
-		fmt.Println("python and talib must be installed to run tests")
-		os.Exit(-1)
+	if err := exec.Command("python", "-c", "import talib").Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "tests require python on PATH with the talib package installed: %v\n", err)
+		os.Exit(1)
 	}
 	os.Exit(m.Run())
 }
