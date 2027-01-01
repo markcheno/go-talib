@@ -628,18 +628,29 @@ func TestTrix(t *testing.T) {
 
 func TestMacd(t *testing.T) {
 	macd, macdsignal, macdhist := Macd(testClose, 12, 26, 9)
-	unstable := 100
-	compare(t, macd[unstable:], fmt.Sprintf("result, macdsignal, macdhist = talib.MACD(testClose,12,26,9); result = result[%d:]", unstable))
-	compare(t, macdsignal[unstable:], fmt.Sprintf("macd, result, macdhist = talib.MACD(testClose,12,26,9); result = result[%d:]", unstable))
-	compare(t, macdhist[unstable:], fmt.Sprintf("macd, macdsignal, result = talib.MACD(testClose,12,26,9); result = result[%d:]", unstable))
+	compare(t, macd, "result = talib.MACD(testClose,12,26,9)[0]")
+	compare(t, macdsignal, "result = talib.MACD(testClose,12,26,9)[1]")
+	compare(t, macdhist, "result = talib.MACD(testClose,12,26,9)[2]")
+}
+
+func TestMacdLookback(t *testing.T) {
+	prices := []float64{1, 2, 3, 4, 5}
+	for _, n := range []int{4, 5} {
+		// Reversed periods should give the same result as fast=2, slow=4.
+		line, signal, hist := Macd(prices[:n], 4, 2, 2)
+		want := []float64{0, 0, 0, 0, 1}
+		if !reflect.DeepEqual(line, want[:n]) || !reflect.DeepEqual(signal, want[:n]) ||
+			!reflect.DeepEqual(hist, make([]float64, n)) {
+			t.Errorf("length %d: got %v, %v, %v", n, line, signal, hist)
+		}
+	}
 }
 
 func TestMacdFix(t *testing.T) {
 	macd, macdsignal, macdhist := MacdFix(testClose, 9)
-	unstable := 100
-	compare(t, macd[unstable:], fmt.Sprintf("result, macdsignal, macdhist = talib.MACDFIX(testClose,9); result = result[%d:]", unstable))
-	compare(t, macdsignal[unstable:], fmt.Sprintf("macd, result, macdhist = talib.MACDFIX(testClose,9); result = result[%d:]", unstable))
-	compare(t, macdhist[unstable:], fmt.Sprintf("macd, macdsignal, result = talib.MACDFIX(testClose,9); result = result[%d:]", unstable))
+	compare(t, macd, "result = talib.MACDFIX(testClose,9)[0]")
+	compare(t, macdsignal, "result = talib.MACDFIX(testClose,9)[1]")
+	compare(t, macdhist, "result = talib.MACDFIX(testClose,9)[2]")
 }
 
 func TestAd(t *testing.T) {

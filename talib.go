@@ -2115,15 +2115,11 @@ func Dx(inHigh []float64, inLow []float64, inClose []float64, inTimePeriod int) 
 }
 
 // Macd - Moving Average Convergence/Divergence
-// unstable period ~= 100
+// The first output is at slow period + signal period - 2.
 func Macd(inReal []float64, inFastPeriod int, inSlowPeriod int, inSignalPeriod int) ([]float64, []float64, []float64) {
 
 	if inSlowPeriod < inFastPeriod {
 		inSlowPeriod, inFastPeriod = inFastPeriod, inSlowPeriod
-	}
-
-	if inSignalPeriod < 1 || len(inReal) == 0 {
-		return make([]float64, len(inReal)), make([]float64, len(inReal)), make([]float64, len(inReal))
 	}
 
 	k1 := 0.0
@@ -2141,24 +2137,27 @@ func Macd(inReal []float64, inFastPeriod int, inSlowPeriod int, inSignalPeriod i
 		k2 = 0.15
 	}
 
-	lookbackSignal := inSignalPeriod - 1
-	lookbackTotal := lookbackSignal
-	lookbackTotal += (inSlowPeriod - 1)
-
-	fastEMABuffer := ema(inReal, inFastPeriod, k2)
-	slowEMABuffer := ema(inReal, inSlowPeriod, k1)
-	for i := 0; i < len(fastEMABuffer); i++ {
-		fastEMABuffer[i] = fastEMABuffer[i] - slowEMABuffer[i]
+	if inFastPeriod < 1 || inFastPeriod > inSlowPeriod || inSignalPeriod < 1 ||
+		inSlowPeriod > len(inReal) || inSignalPeriod > len(inReal)-inSlowPeriod+1 {
+		return make([]float64, len(inReal)), make([]float64, len(inReal)), make([]float64, len(inReal))
 	}
 
-	outMACD := make([]float64, len(inReal))
-	for i := lookbackTotal - 1; i < len(fastEMABuffer); i++ {
-		outMACD[i] = fastEMABuffer[i]
+	// Seed both EMAs at the first index where the slow EMA is available.
+	first := inSlowPeriod - 1
+	fast := ema(inReal[inSlowPeriod-inFastPeriod:], inFastPeriod, k2)[inFastPeriod-1:]
+	outMACD := ema(inReal, inSlowPeriod, k1)
+	for i, value := range fast {
+		outMACD[first+i] = value - outMACD[first+i]
 	}
-	outMACDSignal := ema(outMACD, inSignalPeriod, (2.0 / float64(inSignalPeriod+1)))
+
+	// Seed the signal from actual differences before hiding the warm-up values.
+	outMACDSignal := make([]float64, len(inReal))
+	copy(outMACDSignal[first:], ema(outMACD[first:], inSignalPeriod, 2.0/float64(inSignalPeriod+1)))
+	start := first + (inSignalPeriod - 1)
+	clear(outMACD[first:start])
 
 	outMACDHist := make([]float64, len(inReal))
-	for i := lookbackTotal; i < len(outMACDHist); i++ {
+	for i := start; i < len(inReal); i++ {
 		outMACDHist[i] = outMACD[i] - outMACDSignal[i]
 	}
 
@@ -2204,7 +2203,7 @@ func MacdExt(inReal []float64, inFastPeriod int, inFastMAType MaType, inSlowPeri
 }
 
 // MacdFix - MACD Fix 12/26
-// unstable period ~= 100
+// The first output is at 25 + signal period - 1.
 func MacdFix(inReal []float64, inSignalPeriod int) ([]float64, []float64, []float64) {
 	return Macd(inReal, 0, 0, inSignalPeriod)
 }
