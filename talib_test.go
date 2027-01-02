@@ -619,6 +619,25 @@ func TestMacdExt(t *testing.T) {
 	compare(t, macdhist, "macd, macdsignal, result = talib.MACDEXT(testClose,12,talib.MA_Type.SMA,26,talib.MA_Type.SMA,9,talib.MA_Type.SMA)")
 }
 
+func TestMacdExtMixedAverages(t *testing.T) {
+	for _, tc := range []struct {
+		name               string
+		fast, slow, signal MaType
+	}{
+		{"EMA", EMA, EMA, EMA},
+		{"longer fast lookback", TEMA, SMA, DEMA},
+		{"adaptive", MAMA, KAMA, T3MA},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			macd, signal, hist := MacdExt(testClose, 12, tc.fast, 26, tc.slow, 9, tc.signal)
+			call := fmt.Sprintf("talib.MACDEXT(testClose,12,%d,26,%d,9,%d)", tc.fast, tc.slow, tc.signal)
+			compare(t, macd, "result, _, _ = "+call)
+			compare(t, signal, "_, result, _ = "+call)
+			compare(t, hist, "_, _, result = "+call)
+		})
+	}
+}
+
 func TestTrix(t *testing.T) {
 	result := Trix(testClose, 5)
 	compare(t, result, "result = talib.TRIX(testClose,5)")
@@ -661,4 +680,17 @@ func TestAd(t *testing.T) {
 func TestAdOsc(t *testing.T) {
 	result := AdOsc(testHigh, testLow, testClose, testVolume, 3, 10)
 	compare(t, result, "result = talib.ADOSC(testHigh,testLow,testClose,testVolume,3,10)")
+}
+
+func TestMacdExtReversedPeriods(t *testing.T) {
+	// A 3-period SMA starts at index 2. The 2-period EMA must seed
+	// there too. A one-period signal copies the negative difference.
+	for n := 0; n <= 3; n++ {
+		prices := []float64{6, 4, 2}[:n]
+		macd, signal, hist := MacdExt(prices, 3, SMA, 2, EMA, 1, SMA)
+		want := []float64{0, 0, -1}[:n]
+		if !reflect.DeepEqual(macd, want) || !reflect.DeepEqual(signal, want) || !reflect.DeepEqual(hist, make([]float64, n)) {
+			t.Fatalf("length %d: macd=%v signal=%v hist=%v, want %v for both lines and zero histogram", n, macd, signal, hist, want)
+		}
+	}
 }
