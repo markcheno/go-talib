@@ -2164,41 +2164,66 @@ func Macd(inReal []float64, inFastPeriod int, inSlowPeriod int, inSignalPeriod i
 	return outMACD, outMACDSignal, outMACDHist
 }
 
+// maLookback returns the number of samples before Ma's first output.
+func maLookback(period int, typ MaType) int {
+	if period == 1 {
+		return 0
+	}
+	switch typ {
+	case DEMA:
+		return 2 * (period - 1)
+	case TEMA:
+		return 3 * (period - 1)
+	case T3MA:
+		return 6 * (period - 1)
+	case KAMA:
+		return period
+	case MAMA:
+		return 32
+	default:
+		return period - 1
+	}
+}
+
 // MacdExt - MACD with controllable MA type
 // unstable period ~= 100
 func MacdExt(inReal []float64, inFastPeriod int, inFastMAType MaType, inSlowPeriod int, inSlowMAType MaType, inSignalPeriod int, inSignalMAType MaType) ([]float64, []float64, []float64) {
-
-	lookbackLargest := 0
-	if inFastPeriod < inSlowPeriod {
-		lookbackLargest = inSlowPeriod
-	} else {
-		lookbackLargest = inFastPeriod
-	}
-	lookbackTotal := (inSignalPeriod - 1) + (lookbackLargest - 1)
-
 	outMACD := make([]float64, len(inReal))
 	outMACDSignal := make([]float64, len(inReal))
 	outMACDHist := make([]float64, len(inReal))
 
-	if lookbackTotal < 0 || lookbackTotal >= len(inReal) {
+	for _, period := range []int{inFastPeriod, inSlowPeriod, inSignalPeriod} {
+		if period < 1 || period > 100000 {
+			return outMACD, outMACDSignal, outMACDHist
+		}
+	}
+	if inFastPeriod > inSlowPeriod {
+		inFastPeriod, inSlowPeriod = inSlowPeriod, inFastPeriod
+		inFastMAType, inSlowMAType = inSlowMAType, inFastMAType
+	}
+
+	fastLookback := maLookback(inFastPeriod, inFastMAType)
+	slowLookback := maLookback(inSlowPeriod, inSlowMAType)
+	signalLookback := maLookback(inSignalPeriod, inSignalMAType)
+	first := max(fastLookback, slowLookback)
+	start := first + signalLookback
+	if start >= len(inReal) {
 		return outMACD, outMACDSignal, outMACDHist
 	}
 
-	slowMABuffer := Ma(inReal, inSlowPeriod, inSlowMAType)
-	fastMABuffer := Ma(inReal, inFastPeriod, inFastMAType)
-	tempBuffer1 := make([]float64, len(inReal))
-
-	for i := 0; i < len(slowMABuffer); i++ {
-		tempBuffer1[i] = fastMABuffer[i] - slowMABuffer[i]
+	// Seed both averages at the same output index, as TA_MACDEXT does.
+	fast := Ma(inReal[first-fastLookback:], inFastPeriod, inFastMAType)[fastLookback:]
+	slow := Ma(inReal[first-slowLookback:], inSlowPeriod, inSlowMAType)[slowLookback:]
+	for i := range fast {
+		outMACD[first+i] = fast[i] - slow[i]
 	}
-	tempBuffer2 := Ma(tempBuffer1, inSignalPeriod, inSignalMAType)
 
-	for i := lookbackTotal; i < len(outMACDHist); i++ {
-		outMACD[i] = tempBuffer1[i]
-		outMACDSignal[i] = tempBuffer2[i]
+	// The signal needs the initial differences before they are masked.
+	copy(outMACDSignal[first:], Ma(outMACD[first:], inSignalPeriod, inSignalMAType))
+	clear(outMACD[first:start])
+	for i := start; i < len(inReal); i++ {
 		outMACDHist[i] = outMACD[i] - outMACDSignal[i]
 	}
-
 	return outMACD, outMACDSignal, outMACDHist
 }
 
